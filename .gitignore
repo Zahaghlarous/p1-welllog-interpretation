@@ -23,3 +23,6 @@ Thumbs.db
 build/
 dist/
 .pytest_cache/
+
+# Private working notes
+CLAUDE.md
