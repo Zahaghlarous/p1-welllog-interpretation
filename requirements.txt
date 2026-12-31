@@ -1,0 +1,2 @@
+# Installs the wellpetro package from src/ (numpy, pandas, matplotlib, lasio) plus Jupyter and pytest
+-e .[dev]

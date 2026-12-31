@@ -1,0 +1,15 @@
+name: p1-welllog
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy>=1.26
+  - pandas>=2.1
+  - matplotlib>=3.8
+  - jupyterlab>=4.0
+  - ipykernel
+  - pytest>=8
+  - pip
+  - pip:
+      - lasio>=0.31
+      - -e .

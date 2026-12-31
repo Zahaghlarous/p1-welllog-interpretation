@@ -1,0 +1,39 @@
+{
+  "well": "31/2-1",
+  "las_file": "data/31_2-1.las",
+  "tops_file": "config/31_2-1_tops.csv",
+  "zones": {
+    "Sognefjord Fm": [1440.0, 1532.0],
+    "Upper Heather Fm sands": [1532.0, 1570.0]
+  },
+  "water_top": 1745.0,
+  "water_base": 1785.0,
+  "gr_clean": 33.0,
+  "gr_shale": 66.0,
+  "rho_ma": 2.65,
+  "rho_fl": 1.0,
+  "rho_sh": 2.29,
+  "nphi_sh": 0.42,
+  "a": 1.0,
+  "m": 2.0,
+  "n": 2.0,
+  "Rw": null,
+  "Rsh": 3.0,
+  "vsh_simandoux": 0.15,
+  "vsh_cut": 0.4,
+  "phi_cut": 0.1,
+  "sw_cut": 0.5,
+  "badhole_in": 1.0,
+  "_notes": {
+    "zones": "Sognefjord Fm = main reservoir; upper Heather Fm sand stringers are still resistive",
+    "water_top": "Krossfjord Fm sand, RDEP about 0.5 ohm.m, water-bearing: used for the Pickett plot",
+    "gr_clean": "about P5 of GR over 1400-1900 m (clean Sognefjord / Krossfjord sand)",
+    "gr_shale": "about P95 of GR, Heather Fm shale (micaceous Troll sands give a small GR contrast)",
+    "rho_sh": "median RHOB of Heather Fm shale samples 1540-1594 m; nphi_sh from the same samples",
+    "a": "a, m, n are Archie defaults for consolidated sandstone; no core in the public data",
+    "Rw": "null = compute from the water sand (Pickett, m fixed)",
+    "Rsh": "deep resistivity of Heather Fm shale",
+    "vsh_simandoux": "Simandoux where Vsh is above this, Archie below",
+    "badhole_in": "bad hole where CALI - BS is more than this (inches)"
+  }
+}
