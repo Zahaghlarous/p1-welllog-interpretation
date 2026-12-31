@@ -69,9 +69,9 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-pytest                                                  # 25 tests; the 31/2-1 test needs data/31_2-1.las
+pytest                                                  # 27 tests; the 31/2-1 test needs data/31_2-1.las
 jupyter lab notebooks/p1_welllog_interpretation.ipynb   # downloads the LAS file on first run
-streamlit run app/streamlit_app.py                      # web page: upload a LAS file, see its QC table
+streamlit run app/streamlit_app.py                      # web page: upload a LAS file, get plots and net pay
 ```
 
 Both `requirements.txt` and `environment.yml` install the package from `src/` in editable mode,
