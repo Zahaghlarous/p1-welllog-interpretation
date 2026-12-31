@@ -1,8 +1,16 @@
 """The Streamlit page, run without a browser."""
+import json
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
+from urllib.error import URLError
 
+import pandas as pd
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
+
+import wellpetro as wp
 
 ROOT = Path(__file__).resolve().parents[1]
 LAS = ROOT / "data" / "31_2-1.las"
@@ -60,6 +68,39 @@ def test_bad_tops_and_other_well_give_warnings():
     text = " ".join(w.value for w in at.warning)
     assert "Tops not used" in text and "well 99/9-9" in text
     assert len(table(at, "net_pay_m")) == 2
+
+
+@needs_las
+def test_demo_button_and_downloads(tmp_path):
+    at = AppTest.from_file(ROOT / "app" / "streamlit_app.py", default_timeout=30).run()
+    at.button(key="demo_button").click().run()
+    with patch("streamlit.download_button") as download:
+        at.number_input(key="phi_cut").set_value(0.12).run()    # the demo stays loaded after a change
+    assert not at.exception and not at.error and not at.warning
+    assert any("CC BY 4.0" in c.value for c in at.caption)
+    (_, csv, csv_name, _), (_, params, params_name, _) = [call.args for call in download.call_args_list]
+    assert (csv_name, params_name) == ("31_2-1_results.csv", "31_2-1_params.json")
+
+    # The two files agree: running the package with the downloaded parameters gives the downloaded results.
+    (tmp_path / "p.json").write_text(params)
+    p = wp.load_params(tmp_path / "p.json")
+    assert p["phi_cut"] == 0.12 and p["Rw"] is None and p["well"] == "31/2-1"
+    _, df, step = wp.read_las(LAS)
+    _, results, _ = wp.interpret(df, p, step)
+    pd.testing.assert_frame_equal(pd.read_csv(StringIO(csv), index_col="zone"), results, check_names=False)
+
+
+@pytest.mark.parametrize("site_up", [True, False])
+def test_demo_download_when_there_is_no_local_file(site_up):
+    st.cache_data.clear()
+    with patch("pathlib.Path.exists", return_value=False), patch("urllib.request.urlopen") as site:
+        site.return_value.__enter__.return_value.read.return_value = b"not a LAS file"
+        site.side_effect = None if site_up else URLError("no connection")
+        at = AppTest.from_file(ROOT / "app" / "streamlit_app.py", default_timeout=30).run()
+        at.button(key="demo_button").click().run()
+    st.cache_data.clear()
+    assert site.called and not at.exception
+    assert ("Could not read" if site_up else "Could not download the demo well") in at.error[0].value
 
 
 def test_broken_file_gives_a_message():

@@ -1,4 +1,8 @@
 """Web page for wellpetro. Run with: streamlit run app/streamlit_app.py"""
+import json
+import re
+import urllib.request
+from io import BytesIO
 from pathlib import Path
 from threading import Lock
 
@@ -9,6 +13,12 @@ import streamlit as st
 import wellpetro as wp
 
 ROOT = Path(__file__).resolve().parents[1]
+DEMO_FILE = ROOT / "data" / "31_2-1.las"
+DEMO_URL = ("https://raw.githubusercontent.com/bolgebrygg/Force-2020-Machine-Learning-competition/"
+            "master/lithology_competition/data/las_files_Lithostrat_data/31_2-1.las")
+DEMO_CREDIT = ("Demo data: Bormann, P., Aursand, P., Dilib, F., Manral, S. and Dischington, P. (2020), FORCE 2020 well "
+               "log and lithofacies dataset, [Zenodo](https://doi.org/10.5281/zenodo.4351156), "
+               "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).")
 # key: (label, step, lowest value allowed, number format)
 NUMBERS = {
     "Shale volume": {
@@ -43,6 +53,15 @@ def plot_lock():
     return Lock()
 
 
+@st.cache_data(show_spinner="Getting the demo well...")
+def demo_las():
+    """The 31/2-1 LAS file: the local copy if there is one, otherwise from the FORCE 2020 repository."""
+    if DEMO_FILE.exists():
+        return DEMO_FILE.read_bytes()
+    with urllib.request.urlopen(DEMO_URL, timeout=30) as response:
+        return response.read()
+
+
 def show(make_figure, *args, **kwargs):
     with plot_lock():
         fig = make_figure(*args, **kwargs)
@@ -64,7 +83,7 @@ def sidebar(p):
     if table.empty or table.zone.duplicated().any() or (table.top >= table.base).any():
         side.error("Enter at least one zone. Each needs its own name, and a top shallower than its base.")
         st.stop()
-    p["zones"] = {z.zone: [z.top, z.base] for z in table.itertuples()}
+    p["zones"] = {z.zone: [float(z.top), float(z.base)] for z in table.itertuples()}
 
     side.subheader("Formation water")
     if side.checkbox("Compute Rw from a water sand", value=p["Rw"] is None, key="compute_rw"):
@@ -103,8 +122,18 @@ st.title("Well-log interpretation")
 upload = st.file_uploader("LAS file", type="las", key="las")
 tops_upload = st.file_uploader("Formation tops CSV (optional)", type="csv", key="tops")
 params = sidebar(wp.load_params(ROOT / "config" / "31_2-1.json"))
+if st.button("Try the demo well 31/2-1", key="demo_button"):
+    st.session_state.demo = True    # a button is only True for one run, so remember the click
+if upload is None and st.session_state.get("demo"):
+    try:
+        upload = BytesIO(demo_las())
+    except OSError as e:    # no connection, or the site refused
+        st.error(f"Could not download the demo well: {e}")
+        st.stop()
+    tops_upload = tops_upload or ROOT / "config" / "31_2-1_tops.csv"
+    st.caption(DEMO_CREDIT)
 if upload is None:
-    st.info("Upload a LAS file to start.")
+    st.info("Upload a LAS file, or try the demo well.")
     st.stop()
 
 try:
@@ -137,6 +166,13 @@ except ValueError as e:
 st.subheader("Net pay")
 st.dataframe(results.round(3), key="results")
 st.caption(f"Rw = {rw:.4f} ohm.m, " + ("computed from the water sand" if params["Rw"] is None else "entered by hand"))
+file_name = re.sub(r"[^\w-]+", "_", well)    # 31/2-1 -> 31_2-1
+# The file paths and notes in the config describe the 31/2-1 picks, so they are left out.
+used = {k: v for k, v in params.items() if k not in ("las_file", "tops_file", "_notes")} | {"well": well}
+st.download_button("Download results (CSV)", results.to_csv(index_label="zone"), f"{file_name}_results.csv",
+                   "text/csv", key="csv", on_click="ignore")
+st.download_button("Download parameters (JSON)", json.dumps(used, indent=2), f"{file_name}_params.json",
+                   "application/json", key="json", on_click="ignore")
 
 # Same ranges for any well: the zones, plus the water sand for the crossplots, with a 40 m margin.
 lo = min(top for top, _ in params["zones"].values()) - 40
