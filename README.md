@@ -69,8 +69,9 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-pytest                                                  # 16 tests; the 31/2-1 test needs data/31_2-1.las
+pytest                                                  # 25 tests; the 31/2-1 test needs data/31_2-1.las
 jupyter lab notebooks/p1_welllog_interpretation.ipynb   # downloads the LAS file on first run
+streamlit run app/streamlit_app.py                      # web page: upload a LAS file, see its QC table
 ```
 
 Both `requirements.txt` and `environment.yml` install the package from `src/` in editable mode,
@@ -89,6 +90,7 @@ logs, results, rw = wp.interpret(df, params, step)   # results: gross, net pay, 
 
 ```
 src/wellpetro/  the package: io, vshale, porosity, saturation, netpay, plots, params, pipeline
+app/            the Streamlit web page (in progress)
 tests/          pytest: formula checks and the 31/2-1 regression test (67.2 m net pay)
 config/         interpretation parameters (JSON) and formation tops for 31/2-1
 notebooks/      the interpretation notebook, which calls the package

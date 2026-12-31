@@ -12,4 +12,4 @@ dependencies:
   - pip
   - pip:
       - lasio>=0.31
-      - -e .
+      - -e .[app]
