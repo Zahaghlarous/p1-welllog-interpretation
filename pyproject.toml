@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Deterministic well-log petrophysics: shale volume, porosity, water saturation and net pay"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = "MIT"
 authors = [{name = "Zeeshan"}]
 dependencies = ["numpy>=1.26", "pandas>=2.1", "matplotlib>=3.8", "lasio>=0.31"]
 

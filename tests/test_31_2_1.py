@@ -3,9 +3,11 @@
 Reference values come from the original notebook (before the package existed).
 Needs data/31_2-1.las, which is git-ignored; see data/README.md to download it.
 """
+from io import BytesIO
 from pathlib import Path
 
 import matplotlib
+import pandas as pd
 import pytest
 
 import wellpetro as wp
@@ -46,6 +48,13 @@ def test_sognefjord_qc(run):
     assert out.loc[top:base, "BADHOLE"].mean() == 0
     qc = wp.qc_table(las, out, ["GR", "RHOB", "NPHI"], (1400, 1800))
     assert (qc["missing_%_1400_1800m"] == 0).all()
+
+
+def test_upload_matches_path(run):
+    _, df, step = wp.read_las(BytesIO(LAS.read_bytes()))
+    _, results, rw = wp.interpret(df, run[4], step)
+    pd.testing.assert_frame_equal(results, run[2])
+    assert rw == run[3]
 
 
 def test_plots_build(run):

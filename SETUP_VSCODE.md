@@ -4,11 +4,11 @@ About 20 minutes, one time only.
 
 ## 1. Install (once)
 
-| What | Where | Note |
-|---|---|---|
+| What                | Where                             | Note                                                                           |
+| ------------------- | --------------------------------- | ------------------------------------------------------------------------------ |
 | Python 3.11 or 3.12 | https://www.python.org/downloads/ | Windows: tick **"Add python.exe to PATH"** on the first installer screen |
-| VS Code | https://code.visualstudio.com/ | default options are fine |
-| Git | https://git-scm.com/downloads | needed later to push to GitHub |
+| VS Code             | https://code.visualstudio.com/    | default options are fine                                                       |
+| Git                 | https://git-scm.com/downloads     | needed later to push to GitHub                                                 |
 
 Check in a new terminal (Windows: PowerShell, Mac: Terminal):
 
@@ -64,7 +64,7 @@ git init
 git add .
 git commit -m "P1: open well-log interpretation of 31/2-1"
 git branch -M main
-git remote add origin https://github.com/YOUR-USERNAME/p1-welllog-interpretation.git
+git remote add origin https://github.com/zahaghlarous/p1-welllog-interpretation.git
 git push -u origin main
 ```
 

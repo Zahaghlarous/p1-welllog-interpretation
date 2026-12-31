@@ -8,6 +8,8 @@ from .porosity import density_porosity, nd_porosity_shale_corrected
 from .saturation import rw_from_water_sand, sw_archie, sw_simandoux
 from .vshale import gr_index, larionov_older
 
+CURVES = ["GR", "RHOB", "NPHI", "RDEP", "CALI", "BS"]
+
 
 def interpret(df, p, step):
     """Run QC flag, Vsh, porosity, Rw, Sw and net pay on a log DataFrame.
@@ -15,7 +17,15 @@ def interpret(df, p, step):
     df: curves GR, RHOB, NPHI, RDEP, CALI, BS, indexed by depth (m MD).
     p: parameters (see config/31_2-1.json). If p["Rw"] is None, Rw comes from the water sand.
     Returns (df with new columns, results table per zone, Rw used). df is not changed in place.
+    Raises ValueError with a plain message if a curve is missing, or a zone or the water sand has no usable data.
     """
+    missing = [c for c in CURVES if c not in df]
+    if missing:
+        raise ValueError(f"The LAS file is missing these curves: {', '.join(missing)}")
+    for name, (top, base) in p["zones"].items():
+        if df.loc[top:base].empty:
+            raise ValueError(f"Zone '{name}' ({top:g} to {base:g} m) has no log samples; check its depths")
+
     df = df.copy()
     df["BADHOLE"] = badhole(df["CALI"], df["BS"], p["badhole_in"])
     df["IGR"] = gr_index(df["GR"], p["gr_clean"], p["gr_shale"])
@@ -27,6 +37,9 @@ def interpret(df, p, step):
     rw = p["Rw"]
     if rw is None:
         w = water_sand(df, p)
+        if len(w) < 2:    # the Pickett fit needs at least two points
+            raise ValueError(f"Too few clean, porous samples in the water sand ({p['water_top']:g} to "
+                             f"{p['water_base']:g} m) to compute Rw; pick another interval or enter Rw")
         rw, _ = rw_from_water_sand(w.PHIE, w.RDEP, p["a"], p["m"])
 
     phi = df["PHIE"].where(df["PHIE"] > 0.01)

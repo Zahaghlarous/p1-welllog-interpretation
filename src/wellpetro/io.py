@@ -1,16 +1,26 @@
 """Reading LAS and tops files, and simple quality control."""
+from io import StringIO
 from pathlib import Path
 
 import lasio
 import pandas as pd
 
 
-def read_las(path):
-    """Read a LAS file. Returns (lasio.LASFile, DataFrame indexed by depth, depth step).
+def read_las(source):
+    """Read a LAS file from a path or an open file (e.g. a web upload). Returns (lasio.LASFile, DataFrame indexed by depth, depth step).
 
     lasio reads the null value (e.g. -999.25) as NaN.
     """
-    las = lasio.read(Path(path))
+    if hasattr(source, "read"):
+        text = source.read()
+        if isinstance(text, bytes):
+            try:
+                text = text.decode("utf-8-sig")
+            except UnicodeDecodeError:    # older LAS files are often Windows/Latin-1 text
+                text = text.decode("latin-1")
+        las = lasio.read(StringIO(text))
+    else:
+        las = lasio.read(Path(source))
     return las, las.df(), float(las.well.STEP.value)
 
 

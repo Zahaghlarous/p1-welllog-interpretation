@@ -1,4 +1,6 @@
 """Hand-checked cases for each formula. These run without any data file."""
+from io import BytesIO
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -71,3 +73,58 @@ def test_params_round_trip(tmp_path):
     p = {"a": 1.0, "Rw": None, "zones": {"A": [1, 2]}}
     wp.save_params(p, tmp_path / "p.json")
     assert wp.load_params(tmp_path / "p.json") == p
+
+
+LAS_TEXT = """~Version
+VERS. 2.0 :
+WRAP. NO :
+~Well
+STRT.M 100.0 :
+STOP.M 100.5 :
+STEP.M 0.5 :
+NULL. -999.25 :
+COMP. Sjø :
+~Curve
+DEPT.M :
+GR.gAPI :
+~ASCII
+100.0 50.0
+100.5 -999.25
+"""
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "latin-1"])
+def test_read_las_from_upload(encoding):
+    las, df, step = wp.read_las(BytesIO(LAS_TEXT.encode(encoding)))
+    assert step == 0.5 and df.GR.iloc[0] == 50 and np.isnan(df.GR.iloc[1])
+    assert las.well.COMP.value == "Sjø"
+
+
+def sand_and_params():
+    """Ten samples of clean, porous, water-bearing sand with simple parameters."""
+    df = pd.DataFrame({"GR": 30.0, "RHOB": 2.32, "NPHI": 0.2, "RDEP": 1.0, "CALI": 8.5, "BS": 8.5},
+                      index=100.0 + np.arange(10))
+    p = dict(zones={"A": [100, 104]}, water_top=105, water_base=109, gr_clean=33, gr_shale=66, rho_ma=2.65,
+             rho_fl=1.0, rho_sh=2.29, nphi_sh=0.42, a=1, m=2, n=2, Rw=None, Rsh=3, vsh_simandoux=0.15,
+             vsh_cut=0.4, phi_cut=0.1, sw_cut=0.5, badhole_in=1)
+    return df, p
+
+
+def test_interpret_names_missing_curves():
+    df, p = sand_and_params()
+    with pytest.raises(ValueError, match="missing these curves: NPHI, BS"):
+        wp.interpret(df.drop(columns=["BS", "NPHI"]), p, 1.0)
+
+
+def test_interpret_zone_outside_log():
+    df, p = sand_and_params()
+    with pytest.raises(ValueError, match="Zone 'A'"):
+        wp.interpret(df, dict(p, zones={"A": [900, 950]}), 1.0)
+
+
+def test_interpret_empty_water_sand():
+    df, p = sand_and_params()
+    empty = dict(p, water_top=900, water_base=950)
+    with pytest.raises(ValueError, match="water sand"):
+        wp.interpret(df, empty, 1.0)
+    assert wp.interpret(df, dict(empty, Rw=0.05), 1.0)[2] == 0.05    # fine when Rw is entered by hand
