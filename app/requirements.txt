@@ -1,0 +1,3 @@
+# Used by Streamlit Community Cloud, which reads this file before the one in the repo root.
+# Installs wellpetro and Streamlit only (no Jupyter or pytest). Run from the repo root.
+-e .[app]

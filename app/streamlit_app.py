@@ -118,6 +118,7 @@ def read_tops(upload):
 
 st.set_page_config(page_title="wellpetro", layout="wide")
 st.title("Well-log interpretation")
+st.caption("Files you upload are sent to the server running this page. Use open data only, never confidential files.")
 
 upload = st.file_uploader("LAS file", type="las", key="las")
 tops_upload = st.file_uploader("Formation tops CSV (optional)", type="csv", key="tops")
