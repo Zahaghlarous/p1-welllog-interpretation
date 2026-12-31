@@ -5,6 +5,8 @@ A reproducible Python notebook, backed by a small tested package (`wellpetro`), 
 quality control, zonation, shale volume, porosity, formation-water resistivity,
 water saturation and net pay.
 
+**[Try the live app](https://p1-welllog-interpretation.streamlit.app/)**: load the demo well or upload a LAS file, no Python needed.
+
 > Open data only. No proprietary or company data is used anywhere in this repository.
 
 ![Log plot](figures/log_plot.png)
@@ -90,7 +92,7 @@ logs, results, rw = wp.interpret(df, params, step)   # results: gross, net pay, 
 
 ```
 src/wellpetro/  the package: io, vshale, porosity, saturation, netpay, plots, params, pipeline
-app/            the Streamlit web page (in progress)
+app/            the Streamlit web page
 tests/          pytest: formula checks and the 31/2-1 regression test (67.2 m net pay)
 config/         interpretation parameters (JSON) and formation tops for 31/2-1
 notebooks/      the interpretation notebook, which calls the package

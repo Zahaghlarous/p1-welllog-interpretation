@@ -29,7 +29,7 @@ One page, so the build stays small. Anything not listed here is out of scope for
 **Out of scope:** new methods (density-neutron Vsh, sensitivity runs, contacts), more wells,
 publishing to PyPI, a command-line tool, the web app.
 
-## Phase 2: thin Streamlit app (later)
+## Phase 2: thin Streamlit app (done: https://p1-welllog-interpretation.streamlit.app/)
 
 **Goal.** Someone can open a web page, upload a LAS file and get the same interpretation without Python.
 
