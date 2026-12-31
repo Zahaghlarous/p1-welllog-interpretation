@@ -70,37 +70,43 @@ def show(make_figure, *args, **kwargs):
 
 
 def sidebar(p):
-    """Draw the parameter controls, starting from p. Returns the edited parameters."""
-    p = dict(p)
-    side = st.sidebar
-    side.header("Parameters")
-    side.caption("Starting values are the picks for well 31/2-1. Pick your own for any other well.")
+    """Draw the parameter form, starting from p. Returns (submitted parameters, True if Compute was just pressed).
 
-    side.subheader("Zones (m MD)")
-    table = pd.DataFrame([(name, top, base) for name, (top, base) in p["zones"].items()],
-                         columns=["zone", "top", "base"])
-    table = side.data_editor(table, num_rows="dynamic", hide_index=True, key="zones").dropna()
+    Inside a form, edits stay in the browser until the button is pressed.
+    """
+    p = dict(p)
+    with st.sidebar.form("parameters", enter_to_submit=False):
+        st.header("Parameters")
+        st.caption("Starting values are the picks for well 31/2-1. Pick your own for any other well.")
+        pressed = st.form_submit_button("Compute", type="primary", key="compute")
+        st.caption("Changes take effect when you press Compute.")
+
+        st.subheader("Zones (m MD)")
+        table = pd.DataFrame([(name, top, base) for name, (top, base) in p["zones"].items()],
+                             columns=["zone", "top", "base"])
+        table = st.data_editor(table, num_rows="dynamic", hide_index=True, key="zones").dropna()
+
+        st.subheader("Formation water")
+        compute_rw = st.checkbox("Compute Rw from a water sand", value=p["Rw"] is None, key="compute_rw")
+        rw = st.number_input("Rw (ohm.m), used only if the box above is unticked", 0.001, value=p["Rw"] or 0.043,
+                             step=0.001, format="%.4f", key="Rw")
+        p["Rw"] = None if compute_rw else rw
+        p["water_top"] = st.number_input("Water sand top (m)", 0.0, value=p["water_top"], key="water_top")
+        p["water_base"] = st.number_input("Water sand base (m)", 0.0, value=p["water_base"], key="water_base")
+
+        for group, fields in NUMBERS.items():
+            with st.expander(group):
+                for key, (label, step, low, fmt) in fields.items():
+                    p[key] = st.number_input(label, low, value=p[key], step=step, format=fmt, key=key)
+
     if table.empty or table.zone.duplicated().any() or (table.top >= table.base).any():
-        side.error("Enter at least one zone. Each needs its own name, and a top shallower than its base.")
+        st.sidebar.error("Enter at least one zone. Each needs its own name, and a top shallower than its base.")
         st.stop()
     p["zones"] = {z.zone: [float(z.top), float(z.base)] for z in table.itertuples()}
-
-    side.subheader("Formation water")
-    if side.checkbox("Compute Rw from a water sand", value=p["Rw"] is None, key="compute_rw"):
-        p["Rw"] = None
-    else:
-        p["Rw"] = side.number_input("Rw (ohm.m)", 0.001, value=p["Rw"] or 0.043, step=0.001, format="%.4f", key="Rw")
-    p["water_top"] = side.number_input("Water sand top (m)", 0.0, value=p["water_top"], key="water_top")
-    p["water_base"] = side.number_input("Water sand base (m)", 0.0, value=p["water_base"], key="water_base")
-
-    for group, fields in NUMBERS.items():
-        with side.expander(group):
-            for key, (label, step, low, fmt) in fields.items():
-                p[key] = st.number_input(label, low, value=p[key], step=step, format=fmt, key=key)
     if p["gr_shale"] <= p["gr_clean"] or p["rho_ma"] <= p["rho_fl"]:
-        side.error("GR shale must be above GR clean, and matrix density above fluid density.")
+        st.sidebar.error("GR shale must be above GR clean, and matrix density above fluid density.")
         st.stop()
-    return p
+    return p, pressed
 
 
 def read_tops(upload):
@@ -122,9 +128,11 @@ st.caption("Files you upload are sent to the server running this page. Use open 
 
 upload = st.file_uploader("LAS file", type="las", key="las")
 tops_upload = st.file_uploader("Formation tops CSV (optional)", type="csv", key="tops")
-params = sidebar(wp.load_params(ROOT / "config" / "31_2-1.json"))
-if st.button("Try the demo well 31/2-1", key="demo_button"):
+params, pressed = sidebar(wp.load_params(ROOT / "config" / "31_2-1.json"))
+if st.button("Try the demo well 31/2-1", key="demo_button", disabled=upload is not None):
     st.session_state.demo = True    # a button is only True for one run, so remember the click
+    st.session_state.computed_for = "demo"    # the demo shows its results without pressing Compute
+source = "demo" if upload is None else upload.file_id
 if upload is None and st.session_state.get("demo"):
     try:
         upload = BytesIO(demo_las())
@@ -157,6 +165,11 @@ if well != params["well"]:
                "Check every value in the sidebar before using these results.")
 if not step > 0:
     st.error("The file has no regular depth step, so thicknesses cannot be computed.")
+    st.stop()
+if pressed:
+    st.session_state.computed_for = source
+if st.session_state.get("computed_for") != source:    # a new file: do not show results nobody asked for
+    st.info("Set the parameters in the sidebar, then press Compute.")
     st.stop()
 try:
     logs, results, rw = wp.interpret(df, params, step)
