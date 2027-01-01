@@ -100,6 +100,20 @@ def test_read_las_from_upload(encoding):
     assert las.well.COMP.value == "Sjø"
 
 
+def test_to_standard_units():
+    good = pd.DataFrame({"NPHI": [0.2, 0.3], "RHOB": [2.2, 2.4], "CALI": [12.5, 13.0], "BS": [12.25, 12.25]},
+                        index=[1000.0, 1000.5])
+    same, step, done = wp.to_standard_units(good, 0.5, "M")
+    pd.testing.assert_frame_equal(same, good)
+    assert step == 0.5 and done == []
+
+    other = good * [100, 1000, 25.4, 25.4]
+    other.index = good.index / 0.3048
+    back, step, done = wp.to_standard_units(other, 0.5 / 0.3048, "FT")
+    pd.testing.assert_frame_equal(back, good)
+    assert step == pytest.approx(0.5) and len(done) == 5
+
+
 def sand_and_params():
     """Ten samples of clean, porous, water-bearing sand with simple parameters."""
     df = pd.DataFrame({"GR": 30.0, "RHOB": 2.32, "NPHI": 0.2, "RDEP": 1.0, "CALI": 8.5, "BS": 8.5},

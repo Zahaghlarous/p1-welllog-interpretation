@@ -1,5 +1,5 @@
 """wellpetro: deterministic well-log petrophysics, from shale volume to net pay."""
-from .io import badhole, qc_table, read_las, read_tops
+from .io import badhole, qc_table, read_las, read_tops, to_standard_units
 from .netpay import pay_flags, summarise
 from .params import load_params, save_params
 from .pipeline import interpret

@@ -52,7 +52,7 @@ If PowerShell says running scripts is disabled, run this once and try again:
 2. Top right: **Select Kernel > Python Environments > .venv**.
 3. Click **Run All**. The LAS file is already in `data/` (it downloads itself if missing). Figures save to `figures/`.
 
-To run the tests, type `pytest` in the terminal (with `.venv` active). All 32 should pass.
+To run the tests, type `pytest` in the terminal (with `.venv` active). All 42 should pass.
 
 ## 5. Put it on GitHub
 

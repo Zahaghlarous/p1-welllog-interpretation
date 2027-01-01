@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
 
+import lasio
 import pandas as pd
 import pytest
 import streamlit as st
@@ -141,8 +142,64 @@ def test_broken_file_gives_a_message():
     assert "Could not read" in at.error[0].value
 
 
-def test_warns_about_feet_and_missing_curves():
-    at = upload(b"~V\nVERS. 2.0 :\nWRAP. NO :\n~W\nSTEP.FT 0.5 :\nNULL. -999.25 :\n"
-                b"~C\nDEPT.FT :\nGR.gAPI :\n~A\n100.0 50.0\n100.5 60.0\n")
-    assert any("'FT'" in w.value for w in at.warning)
-    assert "RHOB, NPHI, RDEP, CALI, BS" in compute(at).error[0].value
+@needs_las
+def test_renamed_curves_and_other_units_give_the_reference_results():
+    las = lasio.read(LAS)
+    las["NPHI"] = las["NPHI"] * 100
+    las["RHOB"] = las["RHOB"] * 1000
+    las.curves["NPHI"].mnemonic = "TNPH"
+    las.curves["GR"].mnemonic = "ECGR"
+    text = StringIO()
+    las.write(text, version=2.0, STEP=0.152)
+    at = upload(text.getvalue().encode())
+    assert at.error[0].value.endswith("choose the curve for: GR, NPHI")
+    boxes = {box.label: box for box in at.selectbox}
+    boxes["GR"].set_value("ECGR")
+    boxes["NPHI"].set_value("TNPH")
+    compute(at)
+    assert not at.error
+    assert any("NPHI from % to v/v, RHOB from kg/m3 to g/cc" in w.value for w in at.warning)
+    sognefjord = table(at, "net_pay_m").loc["Sognefjord Fm"]
+    assert sognefjord.net_pay_m == pytest.approx(67.184) and sognefjord.phi_avg_pay == pytest.approx(0.346)
+    {box.label: box for box in at.selectbox}["GR"].set_value("TNPH").run()
+    assert "chosen twice" in at.error[0].value and not has_results(at)
+
+
+@needs_las
+def test_load_saved_parameters():
+    p = wp.load_params(ROOT / "config" / "31_2-1.json")
+    p.update(phi_cut=0.35, Rw=0.05, zones={"Top sand": [1440, 1480]})
+    at = compute(upload(LAS.read_bytes()))
+    at.file_uploader(key="params").set_value(("p.json", json.dumps(p).encode(), "application/json")).run()
+    assert not at.exception and not has_results(at)    # new parameters wait for Compute too
+    compute(at)
+    assert list(table(at, "net_pay_m").index) == ["Top sand"]
+    assert any("Rw = 0.0500 ohm.m, entered by hand" in c.value for c in at.caption)
+    assert 0.35 in [n.value for n in at.number_input if n.label == "Porosity above"]
+
+
+@pytest.mark.parametrize("content, problem", [
+    ("not json", "Expecting value"), ("[1, 2]", "layout"), ('{"well": "A"}', "'Rw' is missing"),
+    ('{"well": "A", "Rw": -1}', "-1 is not allowed"), ('{"well": "A", "Rw": NaN}', "nan is not allowed"),
+    ('{"well": "A", "Rw": null, "zones": {"Z": [1]}}', "not enough values"),
+])
+def test_bad_parameters_file_gives_a_message(content, problem):
+    at = AppTest.from_file(ROOT / "app" / "streamlit_app.py", default_timeout=30).run()
+    at.file_uploader(key="params").set_value(("p.json", content.encode(), "application/json")).run()
+    assert not at.exception
+    assert at.error[0].value.startswith("Parameters file not used") and problem in at.error[0].value
+
+
+def test_half_filled_zone_row_gives_a_warning():
+    def edited(df, **kwargs):
+        return pd.DataFrame([("A", 1440.0, 1532.0), ("B", 1540.0, None), (None, None, None)], columns=df.columns)
+    with patch("streamlit.data_editor", edited):
+        at = AppTest.from_file(ROOT / "app" / "streamlit_app.py", default_timeout=30).run()
+    assert not at.exception and "zone row with an empty cell" in at.warning[0].value
+
+
+def test_warns_about_unknown_depth_unit_and_missing_curves():
+    at = upload(b"~V\nVERS. 2.0 :\nWRAP. NO :\n~W\nSTEP.X 0.5 :\nNULL. -999.25 :\n"
+                b"~C\nDEPT.X :\nGR.gAPI :\n~A\n100.0 50.0\n100.5 60.0\n")
+    assert any("'X'" in w.value for w in at.warning)
+    assert "RHOB, NPHI, RDEP, CALI, BS" in at.error[0].value
