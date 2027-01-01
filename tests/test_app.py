@@ -6,12 +6,14 @@ from unittest.mock import patch
 from urllib.error import URLError
 
 import lasio
+import numpy as np
 import pandas as pd
 import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import wellpetro as wp
+from wellpetro import viewer
 
 ROOT = Path(__file__).resolve().parents[1]
 LAS = ROOT / "data" / "31_2-1.las"
@@ -165,6 +167,69 @@ def test_renamed_curves_and_other_units_give_the_reference_results():
     assert "chosen twice" in at.error[0].value and not has_results(at)
 
 
+def editor(use=None, **edits):
+    """Stand-in for st.data_editor: set the zone ticks, or {curve: (left, right)} in the ranges table."""
+    def edited(df, **kwargs):
+        df = df.copy()
+        if "use" in df and use is not None:
+            df["use"] = use
+        if "left" in df:
+            for curve, edges in edits.items():
+                df.loc[curve, ["left", "right"]] = edges
+        return df
+    return patch("streamlit.data_editor", edited)
+
+
+@needs_las
+def test_viewer_shows_raw_logs_first_and_follows_depths_and_ranges():
+    with patch("wellpetro.viewer.log_view", wraps=viewer.log_view) as view:
+        at = upload(LAS.read_bytes())
+        logs, *_, lo, hi, _ = view.call_args.args
+        assert (lo, hi) == (1400, 1825) and "PAY" not in logs
+        assert any("P5 = " in c.value for c in at.caption)
+        compute(at)
+        at.slider[0].set_range(1450, 1500).run()
+        logs, *_, lo, hi, _ = view.call_args.args
+        assert (lo, hi) == (1450, 1500) and "PAY" in logs
+        assert has_results(at) and len(at.get("plotly_chart")) == 4    # moving the slider keeps the results
+        with editor(GR=(0, 200), RDEP=(0, 100)):
+            at.run()
+        ranges = view.call_args.args[-1]
+        assert ranges.right["GR"] == 200 and ranges.left["RDEP"] == 0.2    # 0 cannot be on a log scale
+        assert "Usual range used for RDEP" in at.warning[0].value and not at.exception
+
+
+@needs_las
+def test_unticked_zone_is_left_out_of_everything():
+    with patch("wellpetro.viewer.log_view", wraps=viewer.log_view) as view:
+        at = upload(LAS.read_bytes())
+        with editor(use=[True, False]):
+            compute(at)
+        logs, _, params, colours, *_ = view.call_args.args
+        results = table(at, "net_pay_m")
+        assert list(results.index) == list(params["zones"]) == ["Sognefjord Fm"]
+        assert results.net_pay_m.iloc[0] == pytest.approx(67.184)    # also keeps the sample shared at 1532 m
+        assert any("Rw = 0.0426 ohm.m" in c.value for c in at.caption)
+        assert logs.loc[1532.5:1570, "GR"].isna().all() and logs.loc[1440:1532, "GR"].notna().all()
+        with editor(use=[False, True]):
+            compute(at)
+        assert table(at, "net_pay_m").net_pay_m.to_dict() == {"Upper Heather Fm sands": pytest.approx(4.56)}
+        assert view.call_args.args[3] == colours    # a zone keeps its colour
+        with editor(use=[False, False]):
+            compute(at)
+        assert at.error[0].value == "Tick at least one zone."
+
+
+@needs_las
+def test_warns_when_pay_is_at_the_resistivity_limit():
+    las = lasio.read(LAS)
+    las["RDEP"] = np.where(las["RDEP"] > 100, 1950, las["RDEP"])
+    text = StringIO()
+    las.write(text, version=2.0, STEP=0.152)
+    at = compute(upload(text.getvalue().encode()))
+    assert any("close to the top of the tool's usual range" in w.value for w in at.warning)
+
+
 @needs_las
 def test_load_saved_parameters():
     p = wp.load_params(ROOT / "config" / "31_2-1.json")
@@ -192,7 +257,7 @@ def test_bad_parameters_file_gives_a_message(content, problem):
 
 def test_half_filled_zone_row_gives_a_warning():
     def edited(df, **kwargs):
-        return pd.DataFrame([("A", 1440.0, 1532.0), ("B", 1540.0, None), (None, None, None)], columns=df.columns)
+        return pd.DataFrame([(True, "A", 1440.0, 1532.0), (True, "B", 1540.0, None), (None, None, None, None)], columns=df.columns)
     with patch("streamlit.data_editor", edited):
         at = AppTest.from_file(ROOT / "app" / "streamlit_app.py", default_timeout=30).run()
     assert not at.exception and "zone row with an empty cell" in at.warning[0].value

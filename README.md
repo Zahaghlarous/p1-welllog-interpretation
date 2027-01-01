@@ -71,7 +71,7 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-pytest                                                  # 42 tests; the 31/2-1 test needs data/31_2-1.las
+pytest                                                  # 48 tests; the 31/2-1 test needs data/31_2-1.las
 jupyter lab notebooks/p1_welllog_interpretation.ipynb   # downloads the LAS file on first run
 streamlit run app/streamlit_app.py                      # web page: upload a LAS file or try the demo well
 ```

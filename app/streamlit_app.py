@@ -4,16 +4,17 @@ import math
 import re
 import urllib.request
 from io import BytesIO
+from itertools import cycle
 from pathlib import Path
-from threading import Lock
 
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 import wellpetro as wp
+from wellpetro import viewer
 
 ROOT = Path(__file__).resolve().parents[1]
+RES_LIMIT = 1900    # ohm.m: resistivity readings in the two FORCE wells stop just below 2000
 DEMO_FILE = ROOT / "data" / "31_2-1.las"
 DEMO_URL = ("https://raw.githubusercontent.com/bolgebrygg/Force-2020-Machine-Learning-competition/"
             "master/lithology_competition/data/las_files_Lithostrat_data/31_2-1.las")
@@ -48,12 +49,6 @@ NUMBERS = {
 }
 
 
-@st.cache_resource
-def plot_lock():
-    """One lock for all visitors: matplotlib is not safe to use from several threads at once."""
-    return Lock()
-
-
 @st.cache_data(show_spinner="Getting the demo well...")
 def demo_las():
     """The 31/2-1 LAS file: the local copy if there is one, otherwise from the FORCE 2020 repository."""
@@ -63,11 +58,8 @@ def demo_las():
         return response.read()
 
 
-def show(make_figure, *args, **kwargs):
-    with plot_lock():
-        fig = make_figure(*args, **kwargs)
-        st.pyplot(fig)
-        plt.close(fig)
+def show(fig, key, **config):
+    st.plotly_chart(fig, theme=None, key=key, config={"displaylogo": False, **config})
 
 
 def read_params(upload, defaults):
@@ -93,11 +85,27 @@ def read_params(upload, defaults):
     return p
 
 
+def depth_range(label, lo, hi, index):
+    """A slider over the logged depths, starting at lo to hi."""
+    top, base = float(math.floor(index.min())), float(math.ceil(index.max()))
+    lo, hi = max(lo, top), min(hi, base)
+    return st.slider(label, top, base, (lo, hi) if lo < hi else (top, base), step=1.0)
+
+
+def inside(df, zones):
+    """True for each sample of df that is in one of these (top, base) intervals."""
+    hit = pd.Series(False, index=df.index)
+    for top, base in zones:
+        hit.loc[top:base] = True
+    return hit
+
+
 def sidebar(p):
     """Draw the parameter form, starting from p or from an uploaded parameters file.
 
     Inside a form, edits stay in the browser until the button is pressed.
-    Returns (submitted parameters, True if Compute was just pressed, id of the parameters file).
+    Returns (submitted parameters with only the ticked zones, every zone in the table,
+    True if Compute was just pressed, id of the parameters file).
     """
     p = dict(p)
     version = ""    # part of every control's key, so loading a file gives new controls with the file's values
@@ -114,10 +122,17 @@ def sidebar(p):
         st.caption("Changes take effect when you press Compute.")
 
         st.subheader("Zones (m MD)")
-        table = pd.DataFrame([(name, top, base) for name, (top, base) in p["zones"].items()],
-                             columns=["zone", "top", "base"])
-        table = st.data_editor(table, num_rows="dynamic", hide_index=True, key="zones" + version)
-        complete = table.dropna()
+        table = pd.DataFrame([(True, name, top, base) for name, (top, base) in p["zones"].items()],
+                             columns=["use", "zone", "top", "base"])
+        table = st.data_editor(table, num_rows="dynamic", hide_index=True, key="zones" + version,
+                               column_config={"use": st.column_config.CheckboxColumn(default=True, width=50),
+                                              "zone": st.column_config.Column(width=70),
+                                              "top": st.column_config.Column(width=50),
+                                              "base": st.column_config.Column(width=50)})
+        st.caption("Unticked zones are left out of the calculation, the plots and the downloads.")
+        table["use"] = table.use.fillna(True).astype(bool)
+        rows = table.dropna(subset=["zone", "top", "base"], how="all")
+        complete = rows.dropna()
 
         st.subheader("Formation water")
         compute_rw = st.checkbox("Compute Rw from a water sand", value=p["Rw"] is None, key="compute_rw" + version)
@@ -133,17 +148,21 @@ def sidebar(p):
                 for key, (label, step, low, fmt) in fields.items():
                     p[key] = st.number_input(label, low, value=p[key], step=step, format=fmt, key=key + version)
 
-    if len(complete) < len(table.dropna(how="all")):
+    if len(complete) < len(rows):
         st.sidebar.warning("A zone row with an empty cell was ignored. Fill in its name, top and base to use it.")
     table = complete
     if table.empty or table.zone.duplicated().any() or (table.top >= table.base).any():
         st.sidebar.error("Enter at least one zone. Each needs its own name, and a top shallower than its base.")
         st.stop()
-    p["zones"] = {z.zone: [float(z.top), float(z.base)] for z in table.itertuples()}
+    every_zone = {z.zone: [float(z.top), float(z.base)] for z in table.itertuples()}
+    p["zones"] = {z.zone: every_zone[z.zone] for z in table.itertuples() if z.use}
+    if not p["zones"]:
+        st.sidebar.error("Tick at least one zone.")
+        st.stop()
     if p["gr_shale"] <= p["gr_clean"] or p["rho_ma"] <= p["rho_fl"]:
         st.sidebar.error("GR shale must be above GR clean, and matrix density above fluid density.")
         st.stop()
-    return p, pressed, version
+    return p, every_zone, pressed, version
 
 
 def read_tops(upload):
@@ -165,7 +184,7 @@ st.caption("Files you upload are sent to the server running this page. Use open 
 
 upload = st.file_uploader("LAS file", type="las", key="las")
 tops_upload = st.file_uploader("Formation tops CSV (optional)", type="csv", key="tops")
-params, pressed, params_id = sidebar(wp.load_params(ROOT / "config" / "31_2-1.json"))
+params, every_zone, pressed, params_id = sidebar(wp.load_params(ROOT / "config" / "31_2-1.json"))
 demo_clicked = st.button("Try the demo well 31/2-1", key="demo_button", disabled=upload is not None)
 if demo_clicked:
     st.session_state.demo = True    # a button is only True for one run, so remember the click
@@ -222,37 +241,69 @@ if not step > 0:
 inputs = (source, chosen, params_id)
 if pressed or demo_clicked:    # the demo shows its results without pressing Compute
     st.session_state.computed_for = inputs
-if st.session_state.get("computed_for") != inputs:    # new inputs: do not show results nobody asked for
+ready = st.session_state.get("computed_for") == inputs
+
+tops = read_tops(tops_upload)
+# Blank the unticked zones, but keep samples they share with a ticked zone or the water sand.
+water = (params["water_top"], params["water_base"])
+unticked = [z for name, z in every_zone.items() if name not in params["zones"]]
+df = df.mask(inside(df, unticked) & ~inside(df, [*params["zones"].values(), water]))
+colours = dict(zip(every_zone, cycle(viewer.ZONE_COLOURS)))    # from every zone, so unticking one keeps the others' colours
+
+logs = df    # until Compute is pressed, the viewer shows the raw logs only
+if ready:
+    try:
+        logs, results, rw = wp.interpret(df, params, step)
+    except ValueError as e:
+        st.error(str(e))
+        ready = False
+else:    # new inputs: do not show results nobody asked for
     st.info("Set the parameters in the sidebar, then press Compute.")
-    st.stop()
-try:
-    logs, results, rw = wp.interpret(df, params, step)
-except ValueError as e:
-    st.error(str(e))
-    st.stop()
 
-st.subheader("Net pay")
-st.dataframe(results.round(3), key="results")
-st.caption(f"Rw = {rw:.4f} ohm.m, " + ("computed from the water sand" if params["Rw"] is None else "entered by hand"))
-file_name = re.sub(r"[^\w-]+", "_", well)    # 31/2-1 -> 31_2-1
-# The file paths and notes in the config describe the 31/2-1 picks, so they are left out.
-used = {k: v for k, v in params.items() if k not in ("las_file", "tops_file", "_notes")} | {"well": well}
-st.download_button("Download results (CSV)", results.to_csv(index_label="zone"), f"{file_name}_results.csv",
-                   "text/csv", key="csv", on_click="ignore")
-st.download_button("Download parameters (JSON)", json.dumps(used, indent=2), f"{file_name}_params.json",
-                   "application/json", key="json", on_click="ignore")
+if ready:
+    st.subheader("Net pay")
+    st.dataframe(results.round(3), key="results")
+    st.caption(f"Rw = {rw:.4f} ohm.m, " + ("computed from the water sand" if params["Rw"] is None else "entered by hand"))
+    at_limit = (logs.loc[logs.PAY, "RDEP"] >= RES_LIMIT).mean()
+    if at_limit > 0.1:
+        st.warning(f"In {at_limit:.0%} of the pay, RDEP is {RES_LIMIT} ohm.m or more, close to the top of the tool's usual "
+                   "range. The true resistivity may be higher, so read Sw there as an upper limit.")
+    file_name = re.sub(r"[^\w-]+", "_", well)    # 31/2-1 -> 31_2-1
+    # The file paths and notes in the config describe the 31/2-1 picks, so they are left out.
+    used = {k: v for k, v in params.items() if k not in ("las_file", "tops_file", "_notes")} | {"well": well}
+    st.download_button("Download results (CSV)", results.to_csv(index_label="zone"), f"{file_name}_results.csv",
+                       "text/csv", key="csv", on_click="ignore")
+    st.download_button("Download parameters (JSON)", json.dumps(used, indent=2), f"{file_name}_params.json",
+                       "application/json", key="json", on_click="ignore")
 
-# Same ranges for any well: the zones, plus the water sand for the crossplots, with a 40 m margin.
-lo = min(top for top, _ in params["zones"].values()) - 40
-hi = max(base for _, base in params["zones"].values()) + 40
-st.subheader("Log plot")
-show(wp.plots.log_plot, logs, read_tops(tops_upload), lo, hi, title=well)
+st.subheader("Log viewer")
+st.caption("Point at a track to read every curve at that depth. Scroll to zoom, drag to move, double-click to reset. "
+           "Zone colours and GR lines show the sidebar values from the last time you pressed Compute.")
+intervals = [*params["zones"].values(), water]    # the starting range for any well: all of these, with a 40 m margin
+lo, hi = depth_range("Depths (m)", min(top for top, _ in intervals) - 40, max(base for _, base in intervals) + 40,
+                     df.index)
+with st.expander("Curve ranges"):
+    st.caption("The values at the left and right edge of the track. The gas crossover is drawn from the RHOB and NPHI "
+               "ranges, so it moves if you change them.")
+    ranges = st.data_editor(viewer.RANGES, disabled=["curve", "unit"], key="ranges")
+bad = viewer.bad_ranges(ranges)
+if bad:
+    st.warning(f"Usual range used for {', '.join(bad)}: the two edges must be different numbers, and above 0 for RDEP.")
+    ranges = ranges.copy()
+    ranges.loc[bad] = viewer.RANGES.loc[bad]
+show(viewer.log_view(logs, tops, params, colours, lo, hi, ranges), "log_view", scrollZoom=True)
 
-lo, hi = min(lo, params["water_top"] - 40), max(hi, params["water_base"] + 40)
-left, right = st.columns(2)
-with left:
-    st.subheader("Pickett plot")
-    show(wp.plots.pickett_plot, logs, params, rw, lo, hi, title=f"{lo:g} to {hi:g} m")
-with right:
-    st.subheader("Neutron-density crossplot")
-    show(wp.plots.nd_crossplot, logs, params, lo, hi, title=f"{lo:g} to {hi:g} m")
+st.subheader("GR histogram")
+show(viewer.gr_histogram(df, params, colours, lo, hi), "gr_histogram")
+gr = df.loc[lo:hi, "GR"]
+st.caption(f"From {lo:g} to {hi:g} m, GR has P5 = {gr.quantile(0.05):.0f}, P50 = {gr.median():.0f} "
+           f"and P95 = {gr.quantile(0.95):.0f} gAPI.")
+
+if ready:
+    left, right = st.columns(2)
+    with left:
+        st.subheader("Pickett plot")
+        show(viewer.pickett_plot(logs, params, colours, rw), "pickett")
+    with right:
+        st.subheader("Neutron-density crossplot")
+        show(viewer.nd_crossplot(logs, params, colours), "nd_crossplot")

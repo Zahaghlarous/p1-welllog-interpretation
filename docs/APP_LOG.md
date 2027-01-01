@@ -7,10 +7,10 @@ Feature IDs (F1, F2...) are described in [APP_SCOPE.md](APP_SCOPE.md).
 
 | Update | Features | Status |
 |---|---|---|
-| 2. Helps with picking | F5 to F8 | next |
+| 2. Log viewer and help with picking | F5 to F8, F16, F19, F20 | next |
 | 3. Better outputs | F9 to F11 | planned |
 | 4. Second demo well | F12 | waiting for the 31/3-1 picks |
-| Later | F13 to F18 | not scheduled |
+| Later | F13 to F15, F17, F18 | not scheduled |
 
 ## Released
 

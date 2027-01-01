@@ -13,7 +13,7 @@ authors = [{name = "Zeeshan"}]
 dependencies = ["numpy>=1.26", "pandas>=2.1", "matplotlib>=3.8", "lasio>=0.31"]
 
 [project.optional-dependencies]
-app = ["streamlit>=1.56"]
+app = ["streamlit>=1.56", "plotly>=7"]
 dev = ["pytest>=8", "jupyterlab>=4.0", "ipykernel"]
 
 [tool.setuptools.packages.find]

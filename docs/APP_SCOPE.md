@@ -11,6 +11,8 @@ Dates and status are in [APP_LOG.md](APP_LOG.md).
 - No new dependencies without agreement.
 - The 31/2-1 reference numbers must still pass, and each feature comes with a test.
 - Nothing is calculated until Compute is pressed (the demo is the exception).
+- After pushing a change in `src/`, reboot the live app (share.streamlit.io, the app's menu, Reboot) and try the demo:
+  the server can keep the old package in memory and show an error.
 
 ## Update 1: works on other people's LAS files
 
@@ -23,14 +25,20 @@ Dates and status are in [APP_LOG.md](APP_LOG.md).
 
 **Done when** a copy of the 31/2-1 file with renamed curves and NPHI in % gives the reference numbers.
 
-## Update 2: helps with picking
+## Update 2: log viewer and help with picking
 
 | ID | Feature | Why |
 |---|---|---|
-| F5 | Raw-log quick look, shown before Compute, with zones and water sand shaded | You need to see the logs to pick zones |
+| F5 | Raw logs shown before Compute, with zones and water sand shaded | You need to see the logs to pick zones |
 | F6 | GR histogram with the clean and shale picks marked | Net pay is very sensitive to GR shale; `gr_histogram` already exists in the package |
-| F7 | Choose the depth range of the plots | The range is fixed at the zones plus 40 m |
+| F7 | Choose the depth range of the log viewer and histogram | The range is fixed at the zones plus 40 m |
 | F8 | Warn when much of the pay is at the resistivity tool's limit | Sw is then only an upper limit (seen in 31/3-1) |
+| F16 | Log viewer: read every curve at a depth, zoom, and set each curve's range | The plots were fixed images |
+| F19 | A tick box for each zone. Unticked zones are left out of the calculation, plots and downloads | To look at one zone on its own |
+| F20 | One colour per zone in every plot | To see which data belongs to which zone |
+
+F16 adds Plotly to the app's dependencies (agreed 2027-01-01). The package itself does not need it, and the matplotlib
+plots stay for the notebook.
 
 **Done when** a new well can be picked and interpreted without leaving the app.
 
@@ -57,7 +65,6 @@ Dates and status are in [APP_LOG.md](APP_LOG.md).
 | F13 | Low, middle and high net pay, and which parameter matters most | The uncertainty phase |
 | F14 | Several wells side by side | At least two finished wells |
 | F15 | Interpreted or predicted lithology track | The ML phase |
-| F16 | Zoom and hover on the plots | Redrawing the plots in another library |
 | F17 | Download an interpreted LAS file | Someone asking for it |
 | F18 | One-page PDF report | Someone asking for it |
 

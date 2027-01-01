@@ -1,2 +1,2 @@
-# Installs the wellpetro package from src/ (numpy, pandas, matplotlib, lasio) plus Jupyter, pytest and Streamlit
+# Installs the wellpetro package from src/ (numpy, pandas, matplotlib, lasio) plus Jupyter, pytest, Streamlit and Plotly
 -e .[dev,app]
