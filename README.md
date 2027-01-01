@@ -96,7 +96,7 @@ app/            the Streamlit web page
 tests/          pytest: formula checks and the 31/2-1 regression test (67.2 m net pay)
 config/         interpretation parameters (JSON) and formation tops for 31/2-1
 notebooks/      the interpretation notebook, which calls the package
-docs/SCOPE.md   what the package and the planned web app do, and what they leave out
+docs/           SCOPE.md (project phases), APP_SCOPE.md (planned app features), APP_LOG.md (app update log)
 data/           raw LAS files (git-ignored)
 figures/        exported plots used in this README
 ```
