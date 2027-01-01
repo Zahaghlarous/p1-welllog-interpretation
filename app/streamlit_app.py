@@ -58,8 +58,11 @@ def demo_las():
         return response.read()
 
 
-def show(fig, key, **config):
-    st.plotly_chart(fig, theme=None, key=key, config={"displaylogo": False, **config})
+def show(fig, key, file_name, **config):
+    """Draw the figure, with a camera button that saves it as file_name_key.png."""
+    st.plotly_chart(fig, theme=None, key=key, config={
+        "displaylogo": False, "displayModeBar": True,
+        "toImageButtonOptions": {"format": "png", "filename": f"{file_name}_{key}", "scale": 3}, **config})
 
 
 def read_params(upload, defaults):
@@ -78,6 +81,8 @@ def read_params(upload, defaults):
         for fields in NUMBERS.values():
             for key, (_, _, low, _) in fields.items():
                 p[key] = number(new[key], low)
+        notes = new.get("_notes") or ""    # text from this app, or one note per parameter as in the config files
+        p["_notes"] = "\n".join(f"{k}: {v}" for k, v in notes.items()) if isinstance(notes, dict) else str(notes)
     except KeyError as e:
         raise ValueError(f"{e} is missing") from e
     except (TypeError, AttributeError) as e:
@@ -107,7 +112,7 @@ def sidebar(p):
     Returns (submitted parameters with only the ticked zones, every zone in the table,
     True if Compute was just pressed, id of the parameters file).
     """
-    p = dict(p)
+    p = {**p, "_notes": ""}    # the config's notes explain the 31/2-1 picks, not the user's
     version = ""    # part of every control's key, so loading a file gives new controls with the file's values
     saved = st.sidebar.file_uploader("Load saved parameters (JSON, optional)", type="json", key="params")
     if saved is not None:
@@ -147,6 +152,9 @@ def sidebar(p):
             with st.expander(group):
                 for key, (label, step, low, fmt) in fields.items():
                     p[key] = st.number_input(label, low, value=p[key], step=step, format=fmt, key=key + version)
+
+        p["_notes"] = st.text_area("Notes", p["_notes"], key="notes" + version, placeholder="Why you chose these values",
+                                   help="Saved in the parameters file (JSON).")
 
     if len(complete) < len(rows):
         st.sidebar.warning("A zone row with an empty cell was ignored. Fill in its name, top and base to use it.")
@@ -250,6 +258,7 @@ unticked = [z for name, z in every_zone.items() if name not in params["zones"]]
 df = df.mask(inside(df, unticked) & ~inside(df, [*params["zones"].values(), water]))
 colours = dict(zip(every_zone, cycle(viewer.ZONE_COLOURS)))    # from every zone, so unticking one keeps the others' colours
 
+file_name = re.sub(r"[^\w-]+", "_", well)    # 31/2-1 -> 31_2-1
 logs = df    # until Compute is pressed, the viewer shows the raw logs only
 if ready:
     try:
@@ -268,16 +277,19 @@ if ready:
     if at_limit > 0.1:
         st.warning(f"In {at_limit:.0%} of the pay, RDEP is {RES_LIMIT} ohm.m or more, close to the top of the tool's usual "
                    "range. The true resistivity may be higher, so read Sw there as an upper limit.")
-    file_name = re.sub(r"[^\w-]+", "_", well)    # 31/2-1 -> 31_2-1
-    # The file paths and notes in the config describe the 31/2-1 picks, so they are left out.
-    used = {k: v for k, v in params.items() if k not in ("las_file", "tops_file", "_notes")} | {"well": well}
+    # The file paths in the config belong to 31/2-1, so they are left out.
+    used = {k: v for k, v in params.items() if k not in ("las_file", "tops_file")} | {"well": well}
     st.download_button("Download results (CSV)", results.to_csv(index_label="zone"), f"{file_name}_results.csv",
                        "text/csv", key="csv", on_click="ignore")
+    st.download_button("Download curves (CSV)", logs.round(4).to_csv(index_label="DEPTH_M"), f"{file_name}_curves.csv",
+                       "text/csv", key="curves_csv", on_click="ignore",
+                       help="Input and calculated curves for the whole well. PAY is True only inside ticked zones.")
     st.download_button("Download parameters (JSON)", json.dumps(used, indent=2), f"{file_name}_params.json",
                        "application/json", key="json", on_click="ignore")
 
 st.subheader("Log viewer")
 st.caption("Point at a track to read every curve at that depth. Scroll to zoom, drag to move, double-click to reset. "
+           "The camera button on each plot saves it as a PNG, as shown on screen. "
            "Zone colours and GR lines show the sidebar values from the last time you pressed Compute.")
 intervals = [*params["zones"].values(), water]    # the starting range for any well: all of these, with a 40 m margin
 lo, hi = depth_range("Depths (m)", min(top for top, _ in intervals) - 40, max(base for _, base in intervals) + 40,
@@ -291,10 +303,10 @@ if bad:
     st.warning(f"Usual range used for {', '.join(bad)}: the two edges must be different numbers, and above 0 for RDEP.")
     ranges = ranges.copy()
     ranges.loc[bad] = viewer.RANGES.loc[bad]
-show(viewer.log_view(logs, tops, params, colours, lo, hi, ranges), "log_view", scrollZoom=True)
+show(viewer.log_view(logs, tops, params, colours, lo, hi, ranges), "log_plot", file_name, scrollZoom=True)
 
 st.subheader("GR histogram")
-show(viewer.gr_histogram(df, params, colours, lo, hi), "gr_histogram")
+show(viewer.gr_histogram(df, params, colours, lo, hi), "gr_histogram", file_name)
 gr = df.loc[lo:hi, "GR"]
 st.caption(f"From {lo:g} to {hi:g} m, GR has P5 = {gr.quantile(0.05):.0f}, P50 = {gr.median():.0f} "
            f"and P95 = {gr.quantile(0.95):.0f} gAPI.")
@@ -303,7 +315,7 @@ if ready:
     left, right = st.columns(2)
     with left:
         st.subheader("Pickett plot")
-        show(viewer.pickett_plot(logs, params, colours, rw), "pickett")
+        show(viewer.pickett_plot(logs, params, colours, rw), "pickett", file_name)
     with right:
         st.subheader("Neutron-density crossplot")
-        show(viewer.nd_crossplot(logs, params, colours), "nd_crossplot")
+        show(viewer.nd_crossplot(logs, params, colours), "nd_crossplot", file_name)

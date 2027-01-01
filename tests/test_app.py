@@ -91,8 +91,8 @@ def test_nothing_is_computed_until_compute_is_pressed():
 
 def test_every_parameter_waits_for_the_button():
     at = AppTest.from_file(ROOT / "app" / "streamlit_app.py", default_timeout=30).run()
-    controls = [*at.sidebar.number_input, *at.sidebar.checkbox]
-    assert len(controls) == 19 and all(c.proto.form_id == "parameters" for c in controls)
+    controls = [*at.sidebar.number_input, *at.sidebar.checkbox, *at.sidebar.text_area]
+    assert len(controls) == 20 and all(c.proto.form_id == "parameters" for c in controls)
 
 
 @needs_las
@@ -111,18 +111,24 @@ def test_demo_button_and_downloads(tmp_path):
     assert table(at, "net_pay_m").loc["Sognefjord Fm", "net_pay_m"] == pytest.approx(67.184)    # no Compute needed
     with patch("streamlit.download_button") as download:
         at.number_input(key="phi_cut").set_value(0.12)
+        at.text_area(key="notes").set_value("Porosity cutoff: a test")
         compute(at)    # the demo stays loaded after a change
     assert not at.exception and not at.error and not at.warning
     assert any("CC BY 4.0" in c.value for c in at.caption)
-    (_, csv, csv_name, _), (_, params, params_name, _) = [call.args for call in download.call_args_list]
-    assert (csv_name, params_name) == ("31_2-1_results.csv", "31_2-1_params.json")
+    (_, csv, csv_name, _), (_, curves, curves_name, _), (_, params, params_name, _) = [call.args for call in download.call_args_list]
+    assert (csv_name, curves_name, params_name) == ("31_2-1_results.csv", "31_2-1_curves.csv", "31_2-1_params.json")
 
-    # The two files agree: running the package with the downloaded parameters gives the downloaded results.
+    # The files agree: running the package with the downloaded parameters gives the downloaded results and curves.
     (tmp_path / "p.json").write_text(params)
     p = wp.load_params(tmp_path / "p.json")
     assert p["phi_cut"] == 0.12 and p["Rw"] is None and p["well"] == "31/2-1"
+    assert p["_notes"] == "Porosity cutoff: a test"
     _, df, step = wp.read_las(LAS)
-    _, results, _ = wp.interpret(df, p, step)
+    logs, results, _ = wp.interpret(df, p, step)
+    saved = pd.read_csv(StringIO(curves), index_col="DEPTH_M")
+    assert len(saved) == len(logs) and saved.PAY.sum() * step == pytest.approx(results.net_pay_m.sum())
+    for curve in ("GR", "VSH", "PHIE", "SW"):
+        np.testing.assert_allclose(saved[curve], logs[curve], atol=1e-4)
     pd.testing.assert_frame_equal(pd.read_csv(StringIO(csv), index_col="zone"), results, check_names=False)
 
 
@@ -241,6 +247,7 @@ def test_load_saved_parameters():
     assert list(table(at, "net_pay_m").index) == ["Top sand"]
     assert any("Rw = 0.0500 ohm.m, entered by hand" in c.value for c in at.caption)
     assert 0.35 in [n.value for n in at.number_input if n.label == "Porosity above"]
+    assert "gr_clean: about P5 of GR" in at.text_area[0].value    # the config files keep one note per parameter
 
 
 @pytest.mark.parametrize("content, problem", [

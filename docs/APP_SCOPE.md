@@ -47,7 +47,7 @@ plots stay for the notebook.
 | ID | Feature | Why |
 |---|---|---|
 | F9 | Download the calculated curves (Vsh, PHIE, Sw, pay flag) as CSV | Only the zone table can be downloaded today |
-| F10 | Download the plots as PNG | For reports and slides |
+| F10 | Download the plots as PNG, with the camera button on each plot | For reports and slides |
 | F11 | A notes box saved in the parameters JSON | Records why each pick was made, like `_notes` in the config files |
 
 **Done when** everything shown on the page can be downloaded.
